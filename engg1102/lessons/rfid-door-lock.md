@@ -258,5 +258,5 @@ basic.pause(10000)
 🎉 Well done! You built an **access control** system. You used an **RFID reader** as an input, used an **event** to react to each card tap, and compared each card's **ID** with a stored **key** to decide who gets in. Real door locks, bus passes, and library cards work the same way.
 
 ```package
-unbdev-rfid=github:UNB-ECE/pxt-unbdev-rfid#975a31aad826097adaefc3b0c946f2b73e3783be
+unbdev-rfid=github:UNB-ECE/pxt-unbdev-rfid#aeea7453e4965d4bc25ede8d801f6b7d4b227c1d
 ```
