@@ -43,6 +43,15 @@ Introductory editor practice. Course-specific learning objectives and assessment
     "labelClass": "purple ribbon"
   },
   {
+    "name": "RFID Door Lock",
+    "description": "Read RFID card IDs and build a door lock that opens with a tick and a tune for your card only.",
+    "url": "/unb-tutorials/engg1102/lessons/rfid-door-lock",
+    "cardType": "tutorial",
+    "imageUrl": "/unb-tutorials/engg1102/static/rfid-door-lock.svg",
+    "label": "Sensor",
+    "labelClass": "teal ribbon"
+  },
+  {
     "name": "Debug Challenge 1: Toggle Counter",
     "description": "Find and fix the fault: button A should toggle the LED only four times until button B resets the count.",
     "url": "/unb-tutorials/engg1102/lessons/debug-challenge-1",
