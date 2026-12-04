@@ -30,8 +30,8 @@ The reader plugs into **mikroBUS socket A** (some boards label it **Click A**). 
 |:---|:---|
 | **SDA** | **CS** |
 | **SCK** | **SCK** |
-| **MOSI** | **MOSI** |
-| **MISO** | **MISO** |
+| **MOSI** | **SDI** |
+| **MISO** | **SDO** |
 | **IRQ** | *leave empty* |
 | **GND** | **GND** |
 | **RST** | **RST** |
