@@ -1,194 +1,102 @@
 /**
  * Riverside Smart Dimension Check Station: mystery system program
  *
- * Flash this onto the station's UNB Development Board. Students then test
- * the physical station to work out its rules.
+ * Flash onto the station's UNB Development Board. Students test the station
+ * to work out its rule: PASS when the object's height, rounded to the
+ * nearest cm, is at most HEIGHT_LIMIT_CM (6 cm, so up to about 6.4 cm).
  *
- * Extensions (add in MakeCode before pasting this into the JavaScript view):
+ * Extensions:
  *   - unbdev-board  github:UNB-ECE/pxt-unbdev-board#22ed7d76838be66d456de13efc1604b1037dbefe
  *   - i2cLCD1602    github:makecode-extensions/i2cLCD1602
  *
- * Wiring (same pins as the other ENGG 1102 activities):
- *   | Part                        | Connects to                                | Pin       |
- *   |-----------------------------|--------------------------------------------|-----------|
- *   | Sensor Trig                 | P0 terminal                                | P0        |
- *   | Sensor Echo                 | P8 terminal                                | P8        |
- *   | Sensor VCC / GND            | 3.3V / GND terminals                       |           |
- *   | Servo gate                  | Servo 2 (middle) header; leave P1 terminal empty | P1  |
- *   | Red light (Fail)            | BLiXel 1 (on-board RGB LEDs)               |           |
- *   | Yellow light (checking)     | BLiXel 3 (on-board RGB LEDs)               |           |
- *   | Green light (Pass)          | BLiXel 5 (on-board RGB LEDs)               |           |
- *   | LCD 1602 (I2C) SDA / SCL    | P20 / P19                                  | P19, P20  |
- *   | LCD VCC / GND               | +5V / GND pins of Servo 1 or Servo 3 header|           |
- *   | Speaker                     | micro:bit built-in speaker                 |           |
+ * Wiring:
+ *   Sensor Trig / Echo     P0 / P8
+ *   Sensor VCC / GND       3.3V / GND
+ *   Servo gate             Servo 2 header (P1)
+ *   Lights                 BLiXel 1 red (FAIL), 3 yellow (checking), 5 green (PASS)
+ *   LCD SDA / SCL          P20 / P19
+ *   LCD VCC / GND          +5V / GND of Servo 1 or 3 header (power adapter on)
  *
- * LCD power: use only the +5V (red-wire) and GND (brown/black) pins of a free
- * servo header and leave its S pin empty. Servo 2 is taken by the gate.
- * The servo headers get 5V from the power adapter, not USB, so the adapter
- * must be on. On 3.3V the LCD text is faint at every contrast setting.
- * Run lcd-test.ts first to check the LCD and find its address.
+ * Mount the HC-SR04 12-19 cm above the floor, pointing straight down at the
+ * spot where objects sit. Power on with the station EMPTY: it measures the
+ * floor first ("Initializing..."), then shows "Ready".
  *
- * Sensor placement: mount the HC-SR04 above the station, pointing straight
- * DOWN at the floor, directly above the spot where objects sit, 12-19 cm
- * above the floor. HC-SR04 sensors can't measure closer than about 2-3 cm,
- * so keep the top of the tallest object at least 3 cm below the sensor.
+ * Buttons:
+ *   - B: check the object.
+ *   - A: recalibrate (station empty only).
  *
- * How the height is measured (based on an Arduino HC-SR04 height meter):
- *   1. Every 100 ms (MEASURE_INTERVAL_MS) the sensor pings once.
- *      height = sensor height - distance to the object, kept between 0 and
- *      the sensor height. Distances are in mm: echo time (us) x 0.343 / 2.
- *      A ping with no echo (30 ms timeout) does not count as an error: it
- *      reuses the last steady height.
- *   2. The median of the last 3 heights removes single stray echoes.
- *      (Added: on its own, the Kalman filter spreads one stray echo over
- *      several readings, enough to flash "Object detected".)
- *   3. A Kalman filter smooths the readings (noise 2, error 2, q 0.1).
- *      Its estimation error is kept at 0.5 or more (KF_MIN_ERR); in the
- *      Arduino library it shrinks while nothing changes, until the filter
- *      barely follows a new object.
- *   4. Stability: a reading within 20 mm (MAX_STABLE_MM) of the shown height
- *      updates it straight away. A bigger change (an object put in or taken
- *      out) is accepted once 3 readings in a row (JUMP_COUNT) agree on it,
- *      so a single stray echo can't make the height jump.
- *      (The Arduino original never moved its stored height on a big change,
- *      so the display got stuck after any change of more than 20 mm.)
- * The sensor height is measured on the empty station at power-up. To use a
- * fixed height instead, like the Arduino original, set SENSOR_HEIGHT_MM.
- *
- * An object counts as "there" once 3 readings in a row (after the median)
- * are at least 8 mm high, so stray echoes can't fake one.
- *
- * Checking the sensor: open MakeCode's Data Viewer ("Show data Device")
- * while the board is plugged in by USB. It plots "raw", "filtered" and
- * "height" (all in mm) live. Put an object under the sensor: "height"
- * should step up to the object's height and stay there.
- *
- * Before every ping the program waits until the sensor's Echo line is low,
- * so the sensor has finished listening for the last ping (some sensors keep
- * listening for up to ~200 ms after a missed echo).
- * Trig sits on P0 because the micro:bit can also send tones to P0. Trig is an
- * output, so a tone there would only fire stray pings, and the program turns
- * P0 audio off anyway (tones play on the built-in speaker; needs a micro:bit
- * V2). An Echo wire on P0 would have the micro:bit and the sensor both
- * driving the same pin.
- *
- * The check (printed B): 20 pings (about 2 s), then the NEAREST distance
- * that at least 4 of them agree on (within 3 mm) gives the height.
- * Why the nearest: an HC-SR04 sometimes notices a weak echo one or more
- * sound waves late (about 4 mm each), which only ever makes the distance
- * longer. One object can then give two groups of readings about 1 cm apart
- * (for example 6.6 and 5.4 cm); the nearest group is the true one, so the
- * same object now gives the same reading every time. Calibration uses the
- * same rule for the floor. (The filtered height is used for the live
- * display and for noticing objects, not for the verdict.)
- *   - No echo at all during the check: "Unable to check / Try again",
- *     gate shut.
- *   - No 4 readings agree (object moving): "Try again / Hold item still",
- *     gate shut.
- * No echo for 2 s in a row (NO_ECHO_LIMIT) anywhere: the gate closes, any
- * verdict is cancelled and the LCD shows "System error / Contact TA".
- *
- * Result: the LCD shows only "PASS" or "FAIL", never the measurement, so
- * students have to work out the rule from which objects pass.
- * Rule: PASS when the height, rounded to the nearest whole cm, is <= the
- * height limit. With the 6 cm limit (HEIGHT_LIMIT_CM), objects up to about
- * 6.4 cm pass. The limit is fixed in the code: there is no button to
- * change it, so students can't change the rule.
- *
- * Status lights (on-board BLiXels, like a traffic light):
- *   - Yellow (BLiXel 3): checking ("Checking...").
- *   - Green (BLiXel 5): PASS, gate open.
- *   - Red (BLiXel 1): FAIL, gate shut. Red also shows "Unable to check",
- *     "Try again" and "System error", as the gate stays shut then too.
- *   - All off: Ready, initializing, or object detected and waiting for B.
- *
- * Setup: power on with the station EMPTY. The program measures the empty
- * station first ("Initializing..."), then shows "Ready".
- *
- * Buttons (the A and B labels on the board are swapped):
- *   - Button.A (printed B): check the object in the station.
- *   - Button.B (printed A), instructor use: recalibrate. Works only with
- *     the station empty (or after "System error" at start-up); with an
- *     object in the station it just beeps.
+ * Data Viewer over USB plots "raw", "filtered" and "height" (mm).
  */
 
-// ---------------- Limit ----------------
-const HEIGHT_LIMIT_CM = 6           // PASS when the rounded height is at most this (cm)
+const HEIGHT_LIMIT_CM = 6
 
 // ---------------- Pins ----------------
-const TRIG = DigitalPin.P0          // sensor Trig
-const ECHO = DigitalPin.P8          // sensor Echo
-const GATE_SERVO = AnalogPin.P1     // Servo 2 header
+const TRIG = DigitalPin.P0
+const ECHO = DigitalPin.P8
+const GATE_SERVO = AnalogPin.P1
 const RED_BLIXEL = UNBdevBLiXelIndex.One
 const YELLOW_BLIXEL = UNBdevBLiXelIndex.Three
 const GREEN_BLIXEL = UNBdevBLiXelIndex.Five
-// LCD: I2C on P19 (SCL) / P20 (SDA)
-const LCD_ADDR = 39                 // 0x27; use 63 (0x3F) if lcd-test.ts shows "3F"
+const LCD_ADDR = 39                 // 0x27; use 63 (0x3F) for the other LCD type
 
 // ---------------- Sensor settings (mm) ----------------
-const SENSOR_HEIGHT_MM = 0          // 0 = measure the empty station at power-up; or the sensor's height above the floor in mm (e.g. 190)
-const MEASURE_INTERVAL_MS = 100     // one ping every 100 ms
-const PULSE_TIMEOUT_US = 30000      // no echo within 30 ms (~5 m) counts as a timeout
-const MAX_STABLE_MM = 20            // a reading within this of the shown height is a small change
-const STABLE_COUNT = 1              // small changes are accepted after this many readings
-const JUMP_COUNT = 3                // a big change is accepted after this many readings in a row agree on it
-const KF_MEASURE_ERR = 2            // Kalman filter: measurement noise
-const KF_ESTIMATE_ERR = 2           // Kalman filter: starting estimation error
-const KF_Q = 0.1                    // Kalman filter: process noise
-const KF_MIN_ERR = 0.5              // Kalman filter: smallest estimation error, so it keeps following changes
-const NO_ECHO_LIMIT = 20            // timeouts in a row (2 s) before "System error / Contact TA"
-const CAL_PINGS = 20                // pings for calibration (nearest group of agreeing echoes)
-const CAL_MIN_ECHOES = 5            // calibration fails with fewer echoes than this
-const ECHO_BUSY_MAX_MS = 250        // longest wait for the sensor to stop listening (Echo line low) before the next ping
+const SENSOR_HEIGHT_MM = 0          // 0 = measure the floor at power-up
+const MEASURE_INTERVAL_MS = 100
+const PULSE_TIMEOUT_US = 30000
+const MAX_STABLE_MM = 20
+const STABLE_COUNT = 1
+const JUMP_COUNT = 3
+const KF_MEASURE_ERR = 2
+const KF_ESTIMATE_ERR = 2
+const KF_Q = 0.1
+const KF_MIN_ERR = 0.5
+const NO_ECHO_LIMIT = 20            // timeouts in a row (2 s) before "System error"
+const CAL_PINGS = 20
+const CAL_MIN_ECHOES = 5
+const ECHO_BUSY_MAX_MS = 250
 
 // ---------------- Station settings ----------------
 const GATE_CLOSED_DEG = 0
 const GATE_OPEN_DEG = 90
-const PRESENT_MM = 8                // height of at least this counts as "object" (a flat LEGO brick is ~11 mm)...
-const PRESENT_READINGS = 3          // ...in this many readings in a row
-const EMPTY_LOOPS_TO_RESET = 10     // empty readings in a row (~1 s) before resetting
-const CHECK_PINGS = 20              // pings per check (~2 s)
-const CLUSTER_MIN = 4               // a distance counts if at least this many pings agree on it...
-const CLUSTER_MM = 3                // ...within this many mm
-// Fixed-error correction, subtracted from every measured height. Measure an
-// object of known height; if the station reads 12 mm too tall, set 12.
-// A negative number corrects a reading that is too small.
-const HEIGHT_CORRECTION_MM = 0
+const PRESENT_MM = 8
+const PRESENT_READINGS = 3
+const EMPTY_LOOPS_TO_RESET = 10
+const CHECK_PINGS = 20
+const CLUSTER_MIN = 4
+const CLUSTER_MM = 3
+const HEIGHT_CORRECTION_MM = 0      // subtracted from every height; set it if readings are off
 
 // ---------------- State ----------------
 const S_READY = 0
 const S_PRESENT = 1
 const S_ACCEPTED = 2
 const S_REJECTED = 3
-const S_CHECK_FAILED = 4            // object present, but the last check gave no height
+const S_CHECK_FAILED = 4
 
 let state = S_READY
-let sensorHeightMm = 0              // distance from the sensor to the empty floor (0 = not calibrated)
+let sensorHeightMm = 0              // 0 = not calibrated
 let emptyCount = 0
-let seenCount = 0                   // readings in a row that saw an object
+let seenCount = 0
 let checkRequested = false
 let instructorRequested = false
-let lastHeight = 0                  // last checked height, whole cm (approximate)
+let lastHeight = 0                  // cm
 
-// Measurement state
-let currentHeight = 0               // steady height shown/used, mm
-let lastStableHeight = -1           // -1 = no reading yet
+let currentHeight = 0
+let lastStableHeight = -1
 let stabilityCounter = 0
 let jumpCounter = 0
 let jumpValue = 0
 let timeoutsInRow = 0
-let lastPingMm = 0                  // distance from the last ping, mm (0 = no echo)
-let noEchoShown = false             // the "System error / Contact TA" (no echo) message is showing
+let lastPingMm = 0
+let noEchoShown = false
 let lastMeasureTime = 0
 let kfErrEstimate = KF_ESTIMATE_ERR
 let kfLastEstimate = 0
-let recent: number[] = []           // last 3 heights, for the median
-let lastMedian = 0                  // median of the last 3 heights, mm
+let recent: number[] = []
+let lastMedian = 0
 
 // ---------------- Sensor ----------------
-// Wait until the sensor has finished listening for an earlier ping: it holds
-// its Echo line high while it listens. Gives up after ECHO_BUSY_MAX_MS, so a
-// stuck Echo wire can't freeze the program.
+// Wait for the sensor to finish listening for the last ping (Echo high)
 function waitSensorQuiet() {
     let start = control.millis()
     while (pins.digitalReadPin(ECHO) == 1 && control.millis() - start < ECHO_BUSY_MAX_MS) {
@@ -196,19 +104,18 @@ function waitSensorQuiet() {
     }
 }
 
-// One ping: distance in mm, or 0 if no echo came back within PULSE_TIMEOUT_US
+// Distance in mm, or 0 for no echo
 function pingMm(): number {
     waitSensorQuiet()
     pins.digitalWritePin(TRIG, 0)
     control.waitMicros(5)
     pins.digitalWritePin(TRIG, 1)
-    control.waitMicros(10)          // 10 us trigger pulse
+    control.waitMicros(10)
     pins.digitalWritePin(TRIG, 0)
     let duration = pins.pulseIn(ECHO, PulseValue.High, PULSE_TIMEOUT_US)
-    return Math.round(duration * 0.343 / 2)    // sound: 0.343 mm/us, there and back
+    return Math.round(duration * 0.343 / 2)
 }
 
-// Height from one ping, in mm. No echo: reuse the last steady height.
 function measureHeight(): number {
     let distance = pingMm()
     lastPingMm = distance
@@ -220,20 +127,15 @@ function measureHeight(): number {
     return Math.constrain(sensorHeightMm - distance, 0, sensorHeightMm)
 }
 
-// Median of the last 3 heights: one stray echo can't get past it
+// Median of the last 3 heights removes single stray echoes
 function median3(value: number): number {
     recent.push(value)
     if (recent.length > 3) recent.shift()
     let sorted = recent.slice(0)
     sorted.sort((a, b) => a - b)
-    // With only 2 readings so far, take the lower: a stray can't win
     return sorted[Math.idiv(sorted.length - 1, 2)]
 }
 
-// Kalman filter (same maths as the Arduino SimpleKalmanFilter library).
-// The estimation error is kept at KF_MIN_ERR or more: the library lets it
-// shrink towards 0 while nothing changes, and the filter then barely moves
-// when a new object arrives.
 function kalmanUpdate(measurement: number): number {
     let gain = kfErrEstimate / (kfErrEstimate + KF_MEASURE_ERR)
     let estimate = kfLastEstimate + gain * (measurement - kfLastEstimate)
@@ -243,8 +145,7 @@ function kalmanUpdate(measurement: number): number {
     return estimate
 }
 
-// Steady height: small changes go straight through; a big change only once
-// JUMP_COUNT readings in a row agree on it
+// Small changes go straight through; a big one needs JUMP_COUNT readings in a row
 function processStableValue(newValue: number): number {
     if (lastStableHeight == -1) {
         lastStableHeight = newValue
@@ -259,7 +160,6 @@ function processStableValue(newValue: number): number {
         }
         return lastStableHeight
     }
-    // Big change: count readings in a row that agree on the new height
     stabilityCounter = 0
     if (jumpCounter > 0 && Math.abs(newValue - jumpValue) <= MAX_STABLE_MM) {
         jumpCounter += 1
@@ -274,7 +174,6 @@ function processStableValue(newValue: number): number {
     return lastStableHeight
 }
 
-// Start the filters again from an empty station
 function resetMeasurement() {
     kfErrEstimate = KF_ESTIMATE_ERR
     kfLastEstimate = 0
@@ -288,7 +187,6 @@ function resetMeasurement() {
     seenCount = 0
 }
 
-// One measurement, every MEASURE_INTERVAL_MS: ping, filter, steady height
 function measureStep() {
     let wait = MEASURE_INTERVAL_MS - (control.millis() - lastMeasureTime)
     if (wait > 0) basic.pause(wait)
@@ -297,28 +195,22 @@ function measureStep() {
     lastMedian = median3(raw)
     let filtered = Math.round(kalmanUpdate(lastMedian))
     currentHeight = processStableValue(filtered)
-    // Live readings for the MakeCode Data Viewer
     serial.writeValue("raw", raw)
     serial.writeValue("filtered", filtered)
     serial.writeValue("height", currentHeight)
 }
 
 // ---------------- Outputs ----------------
-// Pad (or cut) to the LCD's 16 columns, so a new line fully covers the old one
 function lcdPad(s: string): string {
     while (s.length < 16) s += " "
     return s.substr(0, 16)
 }
 
-// Writes over both lines without clearing first, so the screen doesn't flicker
 function lcdLines(line1: string, line2: string) {
     I2C_LCD1602.ShowString(lcdPad(line1), 0, 0)
     I2C_LCD1602.ShowString(lcdPad(line2), 0, 1)
 }
 
-// Status lights, like a traffic light: red = BLiXel 1 (Fail or fault),
-// yellow = BLiXel 3 (checking), green = BLiXel 5 (Pass).
-// Black turns a BLiXel off (clear is unreliable on this board).
 function setLights(red: boolean, yellow: boolean, green: boolean) {
     UNBdevBLiXel.setPixel(RED_BLIXEL, UNBdevBLiXel.colour(red ? UNBdevBLiXelColour.Red : UNBdevBLiXelColour.Black))
     UNBdevBLiXel.setPixel(YELLOW_BLIXEL, UNBdevBLiXel.colour(yellow ? UNBdevBLiXelColour.Yellow : UNBdevBLiXelColour.Black))
@@ -357,18 +249,18 @@ function goReady() {
     setLights(false, false, false)
     closeGate()
     lcdLines("Ready", "Place object")
-    basic.showIcon(IconNames.SmallDiamond)   // ready: waiting for an object
+    basic.showIcon(IconNames.SmallDiamond)
 }
 
-// Measure the empty station: the distance from the sensor to the floor
+// Measure the distance from the sensor to the empty floor
 function calibrate() {
     setLights(false, false, false)
     closeGate()
     lcdLines("Initializing...", "Keep empty")
-    basic.showString("C")                    // calibrating
+    basic.showString("C")
     basic.pause(500)
     if (SENSOR_HEIGHT_MM > 0) {
-        sensorHeightMm = SENSOR_HEIGHT_MM    // fixed height, no measuring
+        sensorHeightMm = SENSOR_HEIGHT_MM
     } else {
         let values: number[] = []
         for (let i = 0; i < CAL_PINGS; i++) {
@@ -376,10 +268,8 @@ function calibrate() {
             if (d > 0) values.push(d)
             basic.pause(MEASURE_INTERVAL_MS)
         }
-        // Same rule as the check: the nearest group of agreeing readings
         let floor = values.length < CAL_MIN_ECHOES ? 0 : nearestCluster(values)
         if (floor == 0) {
-            // Hardly any echoes, or none that agree: likely a wiring or power fault
             sensorHeightMm = 0
             lcdLines("System error", "Contact TA")
             basic.showString("E")
@@ -392,13 +282,8 @@ function calibrate() {
     goReady()
 }
 
-// The nearest distance that at least CLUSTER_MIN readings agree on (within
-// CLUSTER_MM), averaged; 0 if there is none.
-// An HC-SR04 sometimes notices a weak echo one or more sound waves late
-// (about 4 mm of distance each). That only ever makes a distance LONGER, so
-// one object can give two groups of readings about a centimetre apart, and
-// the nearest group is the true one. Picking it every time makes the same
-// object give the same reading every time.
+// Nearest distance that at least CLUSTER_MIN readings agree on (0 if none).
+// Late echoes only ever read too far, so the nearest group is the true one.
 function nearestCluster(values: number[]): number {
     values.sort((a, b) => a - b)
     for (let i = 0; i < values.length; i++) {
@@ -413,17 +298,15 @@ function nearestCluster(values: number[]): number {
     return 0
 }
 
-// The dimension check: CHECK_PINGS pings, then judge the nearest agreeing group
 function checkObject() {
     lcdLines("Checking...", "Hold still")
-    setLights(false, true, false)            // yellow: checking
+    setLights(false, true, false)
     let distances: number[] = []
     for (let i = 0; i < CHECK_PINGS; i++) {
         measureStep()
         if (lastPingMm > 0) distances.push(lastPingMm)
     }
     if (distances.length == 0) {
-        // No echo during the whole check: never judge a height we didn't measure
         checkFailed("Unable to check", "Try again")
         basic.showIcon(IconNames.Square)
         toneError()
@@ -431,56 +314,49 @@ function checkObject() {
     }
     let distance = nearestCluster(distances)
     if (distance == 0) {
-        // No group of readings agrees: the object was moving
-        checkFailed("Try again", "Hold item still") // 16 columns: "Hold object still" is 17
+        checkFailed("Try again", "Hold item still")
         basic.showIcon(IconNames.Square)
         toneError()
         return
     }
     let height = sensorHeightMm - distance - HEIGHT_CORRECTION_MM
     if (height < 0) height = 0
-    // Rounded to the nearest whole cm before comparing with the limit
     lastHeight = Math.round(height / 10)
     showVerdict()
 }
 
-// The check gave no height: gate shut, red light, message on the LCD.
-// The object can be checked again.
 function checkFailed(line1: string, line2: string) {
     state = S_CHECK_FAILED
     closeGate()
-    setLights(true, false, false)        // red: no verdict, gate shut
+    setLights(true, false, false)
     lcdLines(line1, line2)
 }
 
-// Decide and show PASS or FAIL: the height must be within the limit
 function showVerdict() {
-    // Only "PASS" or "FAIL": no measurement on the screen, so students have
-    // to work out the rule from which objects pass
     if (lastHeight <= HEIGHT_LIMIT_CM) {
         lcdLines("PASS", "")
         state = S_ACCEPTED
-        setLights(false, false, true)        // green: Pass
+        setLights(false, false, true)
         openGate()
         toneAccept()
-        basic.showIcon(IconNames.Yes)        // accepted
+        basic.showIcon(IconNames.Yes)
     } else {
         lcdLines("FAIL", "")
         state = S_REJECTED
-        setLights(true, false, false)        // red: Fail
+        setLights(true, false, false)
         closeGate()
         toneReject()
-        basic.showIcon(IconNames.No)         // rejected
+        basic.showIcon(IconNames.No)
     }
 }
 
-// Check button: code Button.A = the button printed "B" on the board
-input.onButtonPressed(Button.A, function () {
+// B: check
+input.onButtonPressed(Button.B, function () {
     checkRequested = true
 })
 
-// Instructor button (recalibrate): code Button.B = the button printed "A" on the board
-input.onButtonPressed(Button.B, function () {
+// A: recalibrate
+input.onButtonPressed(Button.A, function () {
     instructorRequested = true
 })
 
@@ -489,9 +365,7 @@ UNBdevBLiXel.setBrightness(20)
 UNBdevBLiXel.setAll(UNBdevBLiXel.colour(UNBdevBLiXelColour.Black))
 I2C_LCD1602.LcdInit(LCD_ADDR)
 I2C_LCD1602.BacklightOn()
-// Tones only on the built-in speaker (micro:bit V2), never on P0: a tone on
-// the Trig pin would fire the sensor over and over.
-pins.setAudioPinEnabled(false)
+pins.setAudioPinEnabled(false)      // no tones on P0: they would trigger the sensor
 pins.digitalWritePin(TRIG, 0)
 calibrate()
 
@@ -500,14 +374,13 @@ basic.forever(function () {
         instructorRequested = false
         checkRequested = false
         if (state == S_READY || sensorHeightMm == 0) {
-            calibrate()         // station empty, or calibration failed
+            calibrate()
         } else {
-            toneError()         // object in the station: recalibrating now would measure it as the floor
+            toneError()         // object in the station: it would be measured as the floor
         }
         return
     }
     if (sensorHeightMm == 0) {
-        // Calibration failed. Wait for the instructor button to retry.
         checkRequested = false
         basic.pause(100)
         return
@@ -516,12 +389,10 @@ basic.forever(function () {
     measureStep()
 
     if (timeoutsInRow >= NO_ECHO_LIMIT) {
-        // No echo for 2 s: the height can't be trusted any more
         if (!noEchoShown) {
             noEchoShown = true
             closeGate()
             setLights(true, false, false)
-            // Cancel any old verdict: the height can't be trusted any more
             state = S_PRESENT
             emptyCount = 0
             lcdLines("System error", "Contact TA")
@@ -531,12 +402,9 @@ basic.forever(function () {
         return
     }
     if (noEchoShown) {
-        // Echoes are back: replace the no-echo message
         noEchoShown = false
         if (state == S_PRESENT) lcdLines("Object detected", "Press B")
     }
-    // An object counts as there once PRESENT_READINGS readings in a row see
-    // it, so two stray echoes in a row can't fake one
     if (lastMedian >= PRESENT_MM) {
         seenCount += 1
     } else {
@@ -544,7 +412,6 @@ basic.forever(function () {
     }
     let present = seenCount >= PRESENT_READINGS
 
-    // Take the press now, so one that arrives during the checks below isn't lost
     let wantCheck = checkRequested
     checkRequested = false
 
@@ -552,28 +419,23 @@ basic.forever(function () {
         if (present) {
             state = S_PRESENT
             emptyCount = 0
-            setLights(false, false, false)    // off: red would look like Fail
-            lcdLines("Object detected", "Press B") // printed B = code Button.A
-            basic.showIcon(IconNames.Square)  // object detected: press to check
-            if (wantCheck) checkObject()      // pressed just as the object arrived
+            setLights(false, false, false)
+            lcdLines("Object detected", "Press B")
+            basic.showIcon(IconNames.Square)
+            if (wantCheck) checkObject()
         } else if (wantCheck) {
-            toneError() // pressed with nothing in the station
+            toneError()
         }
     } else {
         if (present) {
             emptyCount = 0
-            // Re-check is allowed, so students can rotate the object and try again
-            if (wantCheck) {
-                checkObject()
-            }
+            if (wantCheck) checkObject()
         } else {
             emptyCount += 1
             if (emptyCount >= EMPTY_LOOPS_TO_RESET) {
                 goReady()
             } else if (wantCheck) {
-                // The object flickered out for a moment: keep the press
-                // until it is seen again (or the station resets)
-                checkRequested = true
+                checkRequested = true   // object flickered out: keep the press
             }
         }
     }
