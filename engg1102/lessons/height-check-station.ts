@@ -81,38 +81,39 @@
  * same object now gives the same reading every time. Calibration uses the
  * same rule for the floor. (The filtered height is used for the live
  * display and for noticing objects, not for the verdict.)
- *   - No echo at all during the check: "No echo / Press B again", gate shut.
- *   - No 4 readings agree (object moving): "Unstable / Hold still", gate shut.
+ *   - No echo at all during the check: "Unable to check / Try again",
+ *     gate shut.
+ *   - No 4 readings agree (object moving): "Try again / Hold item still",
+ *     gate shut.
  * No echo for 2 s in a row (NO_ECHO_LIMIT) anywhere: the gate closes, any
- * verdict is cancelled and the LCD shows "No echo / Check sensor".
+ * verdict is cancelled and the LCD shows "System error / Contact TA".
  *
- * Result: the LCD shows only "Pass" or "Fail", never the measurement, so
+ * Result: the LCD shows only "PASS" or "FAIL", never the measurement, so
  * students have to work out the rule from which objects pass.
  * Rule: PASS when the height, rounded to the nearest whole cm, is <= the
- * height limit. With the 6 cm limit, objects up to about 6.4 cm pass.
- * The limit starts at 6 cm on every power-up; the instructor can change it
- * with printed A (see Buttons).
+ * height limit. With the 6 cm limit (HEIGHT_LIMIT_CM), objects up to about
+ * 6.4 cm pass. The limit is fixed in the code: there is no button to
+ * change it, so students can't change the rule.
  *
  * Status lights (on-board BLiXels, like a traffic light):
- *   - Yellow (BLiXel 3): checking ("Measuring...").
- *   - Green (BLiXel 5): Pass, gate open.
- *   - Red (BLiXel 1): Fail, gate shut. Red also shows a fault (No echo,
- *     Unstable, Sensor error), as the gate stays shut then too.
- *   - All off: Ready, calibrating, or object detected and waiting for B.
+ *   - Yellow (BLiXel 3): checking ("Checking...").
+ *   - Green (BLiXel 5): PASS, gate open.
+ *   - Red (BLiXel 1): FAIL, gate shut. Red also shows "Unable to check",
+ *     "Try again" and "System error", as the gate stays shut then too.
+ *   - All off: Ready, initializing, or object detected and waiting for B.
  *
  * Setup: power on with the station EMPTY. The program measures the empty
- * station first (calibration), then shows "Ready".
+ * station first ("Initializing..."), then shows "Ready".
  *
  * Buttons (the A and B labels on the board are swapped):
  *   - Button.A (printed B): check the object in the station.
- *   - Button.B (printed A), instructor use:
- *       station empty                     -> recalibrate
- *       object checked (Pass/Fail shown)  -> make that object's height the new limit
+ *   - Button.B (printed A), instructor use: recalibrate. Works only with
+ *     the station empty (or after "System error" at start-up); with an
+ *     object in the station it just beeps.
  */
 
 // ---------------- Limit ----------------
-const DEFAULT_HEIGHT_LIMIT_CM = 6
-let heightLimit = DEFAULT_HEIGHT_LIMIT_CM
+const HEIGHT_LIMIT_CM = 6           // PASS when the rounded height is at most this (cm)
 
 // ---------------- Pins ----------------
 const TRIG = DigitalPin.P0          // sensor Trig
@@ -135,7 +136,7 @@ const KF_MEASURE_ERR = 2            // Kalman filter: measurement noise
 const KF_ESTIMATE_ERR = 2           // Kalman filter: starting estimation error
 const KF_Q = 0.1                    // Kalman filter: process noise
 const KF_MIN_ERR = 0.5              // Kalman filter: smallest estimation error, so it keeps following changes
-const NO_ECHO_LIMIT = 20            // timeouts in a row (2 s) before "No echo / Check sensor"
+const NO_ECHO_LIMIT = 20            // timeouts in a row (2 s) before "System error / Contact TA"
 const CAL_PINGS = 20                // pings for calibration (nearest group of agreeing echoes)
 const CAL_MIN_ECHOES = 5            // calibration fails with fewer echoes than this
 const ECHO_BUSY_MAX_MS = 250        // longest wait for the sensor to stop listening (Echo line low) before the next ping
@@ -177,7 +178,7 @@ let jumpCounter = 0
 let jumpValue = 0
 let timeoutsInRow = 0
 let lastPingMm = 0                  // distance from the last ping, mm (0 = no echo)
-let noEchoShown = false             // the "No echo / Check sensor" message is showing
+let noEchoShown = false             // the "System error / Contact TA" (no echo) message is showing
 let lastMeasureTime = 0
 let kfErrEstimate = KF_ESTIMATE_ERR
 let kfLastEstimate = 0
@@ -355,7 +356,7 @@ function goReady() {
     emptyCount = 0
     setLights(false, false, false)
     closeGate()
-    lcdLines("Ready", "Put object in")
+    lcdLines("Ready", "Place object")
     basic.showIcon(IconNames.SmallDiamond)   // ready: waiting for an object
 }
 
@@ -363,7 +364,7 @@ function goReady() {
 function calibrate() {
     setLights(false, false, false)
     closeGate()
-    lcdLines("Calibrating...", "Keep empty")
+    lcdLines("Initializing...", "Keep empty")
     basic.showString("C")                    // calibrating
     basic.pause(500)
     if (SENSOR_HEIGHT_MM > 0) {
@@ -380,7 +381,7 @@ function calibrate() {
         if (floor == 0) {
             // Hardly any echoes, or none that agree: likely a wiring or power fault
             sensorHeightMm = 0
-            lcdLines("Sensor error", "Check sensor")
+            lcdLines("System error", "Contact TA")
             basic.showString("E")
             toneError()
             return
@@ -414,7 +415,7 @@ function nearestCluster(values: number[]): number {
 
 // The dimension check: CHECK_PINGS pings, then judge the nearest agreeing group
 function checkObject() {
-    lcdLines("Measuring...", "Hold still")
+    lcdLines("Checking...", "Hold still")
     setLights(false, true, false)            // yellow: checking
     let distances: number[] = []
     for (let i = 0; i < CHECK_PINGS; i++) {
@@ -423,7 +424,7 @@ function checkObject() {
     }
     if (distances.length == 0) {
         // No echo during the whole check: never judge a height we didn't measure
-        checkFailed("No echo", "Press B again")
+        checkFailed("Unable to check", "Try again")
         basic.showIcon(IconNames.Square)
         toneError()
         return
@@ -431,7 +432,7 @@ function checkObject() {
     let distance = nearestCluster(distances)
     if (distance == 0) {
         // No group of readings agrees: the object was moving
-        checkFailed("Unstable", "Hold still/retry")
+        checkFailed("Try again", "Hold item still") // 16 columns: "Hold object still" is 17
         basic.showIcon(IconNames.Square)
         toneError()
         return
@@ -444,7 +445,6 @@ function checkObject() {
 }
 
 // The check gave no height: gate shut, red light, message on the LCD.
-// No verdict is kept, so the instructor button can't save it as a limit.
 // The object can be checked again.
 function checkFailed(line1: string, line2: string) {
     state = S_CHECK_FAILED
@@ -453,19 +453,19 @@ function checkFailed(line1: string, line2: string) {
     lcdLines(line1, line2)
 }
 
-// Decide and show Pass or Fail: the height must be within the limit
+// Decide and show PASS or FAIL: the height must be within the limit
 function showVerdict() {
-    // Only "Pass" or "Fail": no measurement on the screen, so students have
+    // Only "PASS" or "FAIL": no measurement on the screen, so students have
     // to work out the rule from which objects pass
-    if (lastHeight <= heightLimit) {
-        lcdLines("Pass", "")
+    if (lastHeight <= HEIGHT_LIMIT_CM) {
+        lcdLines("PASS", "")
         state = S_ACCEPTED
         setLights(false, false, true)        // green: Pass
         openGate()
         toneAccept()
         basic.showIcon(IconNames.Yes)        // accepted
     } else {
-        lcdLines("Fail", "")
+        lcdLines("FAIL", "")
         state = S_REJECTED
         setLights(true, false, false)        // red: Fail
         closeGate()
@@ -474,21 +474,12 @@ function showVerdict() {
     }
 }
 
-// Make the object just measured the new limit
-function saveLimit() {
-    heightLimit = lastHeight
-    lcdLines("Limit saved", "")
-    basic.showString("L") // new limit saved
-    basic.pause(500)
-    showVerdict() // back to the verdict; this object now passes
-}
-
 // Check button: code Button.A = the button printed "B" on the board
 input.onButtonPressed(Button.A, function () {
     checkRequested = true
 })
 
-// Instructor button: code Button.B = the button printed "A" on the board
+// Instructor button (recalibrate): code Button.B = the button printed "A" on the board
 input.onButtonPressed(Button.B, function () {
     instructorRequested = true
 })
@@ -508,12 +499,10 @@ basic.forever(function () {
     if (instructorRequested) {
         instructorRequested = false
         checkRequested = false
-        if (state == S_ACCEPTED || state == S_REJECTED) {
-            saveLimit()         // a Pass/Fail verdict is showing
-        } else if (state == S_READY || sensorHeightMm == 0) {
+        if (state == S_READY || sensorHeightMm == 0) {
             calibrate()         // station empty, or calibration failed
         } else {
-            toneError()         // object present but not measured yet: check it first
+            toneError()         // object in the station: recalibrating now would measure it as the floor
         }
         return
     }
@@ -532,19 +521,19 @@ basic.forever(function () {
             noEchoShown = true
             closeGate()
             setLights(true, false, false)
-            // Invalidate an old verdict so the instructor cannot save a stale result
+            // Cancel any old verdict: the height can't be trusted any more
             state = S_PRESENT
             emptyCount = 0
-            lcdLines("No echo", "Check sensor")
+            lcdLines("System error", "Contact TA")
             basic.showIcon(IconNames.Square)
         }
         checkRequested = false
         return
     }
     if (noEchoShown) {
-        // Echoes are back: replace the "No echo" message
+        // Echoes are back: replace the no-echo message
         noEchoShown = false
-        if (state == S_PRESENT) lcdLines("Object detected", "Press B to check")
+        if (state == S_PRESENT) lcdLines("Object detected", "Press B")
     }
     // An object counts as there once PRESENT_READINGS readings in a row see
     // it, so two stray echoes in a row can't fake one
@@ -564,7 +553,7 @@ basic.forever(function () {
             state = S_PRESENT
             emptyCount = 0
             setLights(false, false, false)    // off: red would look like Fail
-            lcdLines("Object detected", "Press B to check") // printed B = code Button.A
+            lcdLines("Object detected", "Press B") // printed B = code Button.A
             basic.showIcon(IconNames.Square)  // object detected: press to check
             if (wantCheck) checkObject()      // pressed just as the object arrived
         } else if (wantCheck) {
