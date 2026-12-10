@@ -171,5 +171,5 @@ If nothing responds, check that you selected **UNBdev.board / Microphone**, that
 Click **Done** to retain your project. The instructor coverage and validation checklist is maintained alongside this lesson in the UNBDev Board Guide repository.
 
 ```package
-unbdev-board=github:UNB-ECE/pxt-unbdev-board#5da3feb6213f2c015d8945b044cb318a4eaf2c2b
+unbdev-board=github:UNB-ECE/pxt-unbdev-board#v0.4.1
 ```

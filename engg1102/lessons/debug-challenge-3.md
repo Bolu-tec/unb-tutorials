@@ -109,5 +109,5 @@ basic.forever(function () {
 ```
 
 ```package
-unbdev-board=github:UNB-ECE/pxt-unbdev-board#5da3feb6213f2c015d8945b044cb318a4eaf2c2b
+unbdev-board=github:UNB-ECE/pxt-unbdev-board#v0.4.1
 ```

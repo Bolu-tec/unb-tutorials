@@ -4,7 +4,7 @@
 
 BLiXels are the five colour lights integrated into UNBdev.board. You will make a pattern, move it, and display a value. Use a micro:bit V2-based integrated board and a data-capable USB cable. Ask your instructor to confirm the board revision, compatible controller firmware, and approved power setup before connecting it.
 
-Keep brightness at 20% for this activity. Do not attach external LED strips, motors, or Click boards. Keep conductive objects away from the board; disconnect power and tell your instructor if it becomes hot. Physical behaviour is awaiting the board test; the simulator does not model these BLiXels.
+Keep brightness at 20% for this activity. Do not attach external LED strips, motors, or Click boards. Keep conductive objects away from the board; disconnect power and tell your instructor if it becomes hot. The simulator panel shows the colours and brightness your program requests; only your recorded board test verifies the physical BLiXels.
 
 ## Start dim and clear
 
@@ -219,8 +219,8 @@ With the lights off, change ``||UNBDev:set UNBdev.board BLiXel brightness to||``
 
 ## Finish and explain
 
-Keep the completed project at 20% brightness. Explain why shift can lose a colour but rotate wraps it, why 50/100 lights three of five pixels, and how RGB, HSL, and named colours feed the same setting block. Compilation and the micro:bit simulator check the program flow; only your recorded board test verifies the BLiXels. Click **Done** to keep your project.
+Keep the completed project at 20% brightness. Explain why shift can lose a colour but rotate wraps it, why 50/100 lights three of five pixels, and how RGB, HSL, and named colours feed the same setting block. Compilation and the simulator panel check the program flow and the requested light pattern; only your recorded board test verifies the physical BLiXels. Click **Done** to keep your project.
 
 ```package
-unbdev-board=github:UNB-ECE/pxt-unbdev-board#5da3feb6213f2c015d8945b044cb318a4eaf2c2b
+unbdev-board=github:UNB-ECE/pxt-unbdev-board#v0.4.1
 ```
