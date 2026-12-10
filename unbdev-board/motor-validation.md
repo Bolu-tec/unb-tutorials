@@ -1,7 +1,7 @@
 # Motor preview coverage and physical readiness
 
 Lesson: [Control UNBdev.board motors](lessons/motor-control.md). The lesson uses
-extension revision `5da3feb6213f2c015d8945b044cb318a4eaf2c2b`, which contains the
+extension revision `v0.4.1`, which contains the
 motor API. This identifies the software reviewed; it is not evidence of physical
 board or firmware compatibility. The lesson remains an instructor preview.
 
