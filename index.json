@@ -7,12 +7,12 @@
       "catalog": "/unb-tutorials/engg1102/catalog",
       "kind": "course",
       "courseCategory": "ENGG1102",
-      "contentHash": "4ce0fa94b3942f8c2342df7db6bab3fdda57b6c005379d1759f1dc8cb4c82337",
+      "contentHash": "2f8e32a348fc5982e9666c1e5b6a96e2d320e5ba14eacfaff5078710500ca65b",
       "extensions": [
         {
           "package": "unbdev-board",
           "repo": "unb-ece/pxt-unbdev-board",
-          "ref": "v0.5.0"
+          "ref": "v0.5.1"
         },
         {
           "package": "unbdev-rfid",
@@ -36,15 +36,15 @@
       "title": "UNBDev Board Guide",
       "catalog": "/unb-tutorials/unbdev-board/catalog",
       "kind": "guide",
-      "contentHash": "98b456acaba489c7e7dacd57b1bb61614cbc8cc889ce133bb99c6054fa1f320b",
+      "contentHash": "b99f72e0758a3102d12abdb5b73099d4296333f99434628043b0dd27429742f2",
       "extensions": [
         {
           "package": "unbdev-board",
           "repo": "unb-ece/pxt-unbdev-board",
-          "ref": "v0.5.0"
+          "ref": "v0.5.1"
         }
       ]
     }
   ],
-  "contentHash": "216b55b8c87e6ab77260bfea03468f412729492e37ffe3191041eec64e2586e8"
+  "contentHash": "71ebd93730886b238cb05cc1582662d624226e307afd8d5905f03916d06dccbf"
 }
